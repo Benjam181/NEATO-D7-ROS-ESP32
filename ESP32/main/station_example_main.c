@@ -25,6 +25,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs_flash.h"
+#include "motor_control.h"
 
 /* ---------------------------------------------------------------------------
  * User-editable configuration
@@ -355,6 +356,11 @@ void app_main(void)
     setupWifi();
     setupUart();
     setupTcpServer();
+
+    esp_err_t motor_err = motor_control_start();
+    if (motor_err != ESP_OK) {
+        ESP_LOGE(TAG, "Motor control unavailable: %s", esp_err_to_name(motor_err));
+    }
 
     ESP_LOGI(TAG, "Bridge ready. UART and TCP bytes flow in transparent mode.");
 

@@ -142,6 +142,29 @@ Puis relance le flash. Si le souci persiste, redémarre VS Code entièrement.
   (`0xA5 0x20` pour démarrer un scan, `0xA5 0x25` pour l'arrêter) — l'ESP32 ne les
   interprète pas, il les transmet simplement au LiDAR
 
+## Commande des moteurs
+
+Le contrôle des moteurs est disponible sur un second port TCP (`8889`) ; le port
+`8888` reste réservé au relais transparent du LiDAR. Les GPIO utilisés sont :
+
+| Fonction | GPIO ESP32-S3 |
+|---|---:|
+| Moteur gauche PWM1 / PWM2 | 4 / 5 |
+| Encodeur gauche | 47 |
+| Moteur droit PWM1 / PWM2 | 8 / 18 |
+| Encodeur droit | 1 |
+
+Envoie une commande terminée par un retour à la ligne :
+
+- `MOVE 150 FORWARD` ou `MOVE 150 REVERSE` : avance ou recule à la consigne indiquée (0–255), jusqu'à `STOP` ou la fermeture de la connexion.
+- `ROTATE 90` ou `ROTATE -90` : tourne jusqu'au nombre d'impulsions d'encodeur calculé pour l'angle (de -360 à 360 degrés).
+- `STOP` : arrête les deux moteurs.
+
+Par exemple, connecte-toi au port `8889` avec `nc <IP_ESP32> 8889`. Le serveur
+confirme chaque commande par `OK` ou répond `ERR` si elle est invalide. La
+conversion impulsions/degré (`PULSES_PER_DEGREE`) reprend la valeur initiale du
+code Pico (1.0) et devra être calibrée sur le robot.
+
 ## Tester le pont sans ROS 2
 
 Un script Python minimal permet de vérifier que le pont fonctionne avant de brancher
