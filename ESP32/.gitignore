@@ -2,6 +2,7 @@
 /managed_components/
 /sdkconfig
 /sdkconfig.old
+.vscode/
 
 __pycache__/
 .pytest_cache/
