@@ -23,6 +23,7 @@ public:
     void stop();
 
     uint32_t get_pulse_count() const;
+    uint8_t get_measured_speed() const;
 
 private:
     void rotate(uint8_t speed, bool clockwise);
@@ -34,6 +35,7 @@ private:
     Encoder &encoder_;
     PID &pid_;
     uint8_t previous_speed_;
+    std::atomic<uint8_t> measured_speed_;
     std::atomic<uint8_t> target_speed_;
     std::atomic<bool> target_clockwise_;
     std::atomic<bool> target_initialized_;

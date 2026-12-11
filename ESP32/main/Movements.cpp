@@ -15,7 +15,7 @@ Movements::Movements(Wheel &left_wheel, Wheel &right_wheel)
 void Movements::move_straight(uint8_t target_speed, bool forward)
 {
     rotation_active_.store(false, std::memory_order_relaxed);
-    left_wheel_.set_target_speed(target_speed, forward);
+    left_wheel_.set_target_speed(target_speed, !forward); //Invert the direction for the left wheel to match the wiring
     right_wheel_.set_target_speed(target_speed, forward);
 }
 
@@ -38,8 +38,8 @@ void Movements::rotate(int16_t target_angle)
     target_rotation_pulses_.store(target_pulses, std::memory_order_relaxed);
     rotation_active_.store(true, std::memory_order_relaxed);
 
-    left_wheel_.set_target_speed(ROTATION_SPEED, clockwise);
-    right_wheel_.set_target_speed(ROTATION_SPEED, !clockwise);
+    left_wheel_.set_target_speed(ROTATION_SPEED, clockwise); // No need to invert the direction for the left wheel here, as the wiring is already accounted for in move_straight
+    right_wheel_.set_target_speed(ROTATION_SPEED, clockwise);
 }
 
 void Movements::update_control_loop()

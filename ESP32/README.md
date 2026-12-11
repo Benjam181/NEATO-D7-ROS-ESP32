@@ -136,34 +136,54 @@ Puis relance le flash. Si le souci persiste, redémarre VS Code entièrement.
 
 ## Protocole du pont TCP
 
-- Port TCP : `8888` (configurable dans le firmware)
-- Transfert bidirectionnel brut : tout octet UART → TCP, et tout octet TCP → UART
-- Le client (ROS 2 côté Mac) envoie les commandes RPLidar standard
-  (`0xA5 0x20` pour démarrer un scan, `0xA5 0x25` pour l'arrêter) — l'ESP32 ne les
-  interprète pas, il les transmet simplement au LiDAR
+| Port | Fonction | IN OUT | Communication avec `nc` |
+|---:|---|---|---|
+| `8888` | Pont bidirectionnel brut avec le RPLidar C1 | OUT | `nc <IP_ESP32> 8888` ; les octets TCP sont transmis au LiDAR via UART et les octets du LiDAR sont renvoyés au client |
+| `8889` | Commandes des moteurs | IN | `nc <IP_ESP32> 8889`, puis envoie une commande telle que `MOVE 150 FORWARD`, `ROTATE 90` ou `STOP` |
+| `8890` | Télémétrie des encodeurs | OUT |`nc <IP_ESP32> 8890` ; une ligne JSON est reçue toutes les 100 ms |
 
-## Commande des moteurs
+Le client (ROS 2 côté Mac) peut envoyer au port `8888` les commandes RPLidar
+standard (`0xA5 0x20` pour démarrer un scan, `0xA5 0x25` pour l'arrêter) — l'ESP32
+ne les interprète pas, il les transmet simplement au LiDAR.
 
-Le contrôle des moteurs est disponible sur un second port TCP (`8889`) ; le port
-`8888` reste réservé au relais transparent du LiDAR. Les GPIO utilisés sont :
+  ## Commande des moteurs
 
-| Fonction | GPIO ESP32-S3 |
-|---|---:|
-| Moteur gauche PWM1 / PWM2 | 4 / 5 |
-| Encodeur gauche | 47 |
-| Moteur droit PWM1 / PWM2 | 8 / 18 |
-| Encodeur droit | 1 |
+  Le contrôle des moteurs est disponible sur un second port TCP (`8889`) ; le port
+  `8888` reste réservé au relais transparent du LiDAR. Les GPIO utilisés sont :
 
-Envoie une commande terminée par un retour à la ligne :
+  | Fonction | GPIO ESP32-S3 |
+  |---|---:|
+  | Moteur gauche PWM1 / PWM2 | 4 / 5 |
+  | Encodeur gauche | 47 |
+  | Moteur droit PWM1 / PWM2 | 8 / 18 |
+  | Encodeur droit | 1 |
 
-- `MOVE 150 FORWARD` ou `MOVE 150 REVERSE` : avance ou recule à la consigne indiquée (0–255), jusqu'à `STOP` ou la fermeture de la connexion.
-- `ROTATE 90` ou `ROTATE -90` : tourne jusqu'au nombre d'impulsions d'encodeur calculé pour l'angle (de -360 à 360 degrés).
-- `STOP` : arrête les deux moteurs.
+  Envoie une commande terminée par un retour à la ligne :
 
-Par exemple, connecte-toi au port `8889` avec `nc <IP_ESP32> 8889`. Le serveur
-confirme chaque commande par `OK` ou répond `ERR` si elle est invalide. La
-conversion impulsions/degré (`PULSES_PER_DEGREE`) reprend la valeur initiale du
-code Pico (1.0) et devra être calibrée sur le robot.
+  - `MOVE 150 FORWARD` ou `MOVE 150 REVERSE` : avance ou recule à la consigne indiquée (0–255), jusqu'à `STOP` ou la fermeture de la connexion.
+  - `ROTATE 90` ou `ROTATE -90` : tourne jusqu'au nombre d'impulsions d'encodeur calculé pour l'angle (de -360 à 360 degrés).
+  - `STOP` : arrête les deux moteurs.
+
+  Par exemple, connecte-toi au port `8889` avec `nc <IP_ESP32> 8889`. Le serveur
+  confirme chaque commande par `OK` ou répond `ERR` si elle est invalide. La
+  conversion impulsions/degré (`PULSES_PER_DEGREE`) reprend la valeur initiale du
+  code Pico (1.0) et devra être calibrée sur le robot.
+
+  Les données des encodeurs sont disponibles en lecture seule sur un troisième
+  serveur TCP, sur le port `8890`. Une ligne JSON est envoyée toutes les 100 ms :
+
+  ```text
+  {"left_pulses":1234,"left_speed":42,"right_pulses":1238,"right_speed":43}
+  ```
+
+  - `left_pulses` / `right_pulses` : compteurs cumulés d'impulsions
+  - `left_speed` / `right_speed` : vitesses mesurées filtrées, sur l'échelle 0–255
+
+  Exemple :
+
+  ```bash
+  nc <IP_ESP32> 8890
+  ```
 
 ## Tester le pont sans ROS 2
 

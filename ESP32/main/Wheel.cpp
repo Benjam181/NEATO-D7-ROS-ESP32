@@ -23,6 +23,7 @@ Wheel::Wheel(gpio_num_t pwm_pin_1,
       encoder_(encoder),
       pid_(pid),
       previous_speed_(0),
+      measured_speed_(0),
       target_speed_(0),
       target_clockwise_(true),
       target_initialized_(false)
@@ -69,6 +70,7 @@ void Wheel::update_control()
     const uint8_t measured_speed =
         pid_.low_pass_filter(encoder_.get_motor_speed(), previous_speed_, 0.05f);
     previous_speed_ = measured_speed;
+    measured_speed_.store(measured_speed, std::memory_order_relaxed);
 
     const uint8_t output = pid_.compute(
         target_speed_.load(std::memory_order_relaxed), measured_speed);
@@ -99,11 +101,17 @@ void Wheel::stop()
     target_speed_.store(0, std::memory_order_relaxed);
     target_initialized_.store(false, std::memory_order_relaxed);
     previous_speed_ = 0;
+    measured_speed_.store(0, std::memory_order_relaxed);
 }
 
 uint32_t Wheel::get_pulse_count() const
 {
     return encoder_.get_pulse_count();
+}
+
+uint8_t Wheel::get_measured_speed() const
+{
+    return measured_speed_.load(std::memory_order_relaxed);
 }
 
 void Wheel::rotate(uint8_t speed, bool clockwise)

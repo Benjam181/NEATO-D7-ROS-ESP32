@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <cinttypes>
 #include <unistd.h>
 
 #include "driver/gpio.h"
@@ -23,7 +24,9 @@
 namespace {
 constexpr char TAG[] = "motor_control";
 constexpr uint16_t MOTOR_CONTROL_PORT = 8889;
+constexpr uint16_t ENCODER_DATA_PORT = 8890;
 constexpr uint32_t CONTROL_PERIOD_MS = 10;
+constexpr uint32_t ENCODER_DATA_PERIOD_MS = 100;
 
 Encoder left_encoder(GPIO_NUM_47);
 Encoder right_encoder(GPIO_NUM_1);
@@ -173,6 +176,51 @@ void client_task(int client_socket)
     close(client_socket);
 }
 
+void encoder_client_task(int client_socket)
+{
+    timeval receive_timeout{
+        .tv_sec = 0,
+        .tv_usec = static_cast<suseconds_t>(ENCODER_DATA_PERIOD_MS * 1000),
+    };
+    if (setsockopt(client_socket, SOL_SOCKET, SO_RCVTIMEO,
+                   &receive_timeout, sizeof(receive_timeout)) < 0) {
+        ESP_LOGW(TAG, "Unable to set encoder TCP receive timeout: %s",
+                 std::strerror(errno));
+    }
+
+    char receive_buffer[32];
+    while (true) {
+        const ssize_t received = recv(client_socket, receive_buffer,
+                                      sizeof(receive_buffer), 0);
+        if (received == 0) {
+            break;
+        }
+        if (received < 0 && errno != EINTR &&
+            errno != EAGAIN && errno != EWOULDBLOCK) {
+            break;
+        }
+
+        char telemetry[160];
+        const int telemetry_length = std::snprintf(
+            telemetry, sizeof(telemetry),
+            "{\"left_pulses\":%" PRIu32 ",\"left_speed\":%u,"
+            "\"right_pulses\":%" PRIu32 ",\"right_speed\":%u}\n",
+            left_wheel.get_pulse_count(),
+            static_cast<unsigned>(left_wheel.get_measured_speed()),
+            right_wheel.get_pulse_count(),
+            static_cast<unsigned>(right_wheel.get_measured_speed()));
+        if (telemetry_length <= 0 ||
+            telemetry_length >= static_cast<int>(sizeof(telemetry))) {
+            ESP_LOGW(TAG, "Unable to format encoder telemetry");
+            break;
+        }
+        send_response(client_socket, telemetry);
+    }
+
+    shutdown(client_socket, SHUT_RDWR);
+    close(client_socket);
+}
+
 void server_task(void *)
 {
     const int server_socket = socket(AF_INET, SOCK_STREAM, IPPROTO_IP);
@@ -224,6 +272,59 @@ void server_task(void *)
         ESP_LOGI(TAG, "Motor client disconnected; motors stopped");
     }
 }
+
+void encoder_server_task(void *)
+{
+    const int server_socket = socket(AF_INET, SOCK_STREAM, IPPROTO_IP);
+    if (server_socket < 0) {
+        ESP_LOGE(TAG, "Unable to create encoder TCP socket: %s", std::strerror(errno));
+        vTaskDelete(nullptr);
+        return;
+    }
+
+    int reuse_address = 1;
+    if (setsockopt(server_socket, SOL_SOCKET, SO_REUSEADDR,
+                   &reuse_address, sizeof(reuse_address)) < 0) {
+        ESP_LOGW(TAG, "Unable to set encoder SO_REUSEADDR: %s",
+                 std::strerror(errno));
+    }
+
+    sockaddr_in server_address{};
+    server_address.sin_family = AF_INET;
+    server_address.sin_port = htons(ENCODER_DATA_PORT);
+    server_address.sin_addr.s_addr = htonl(INADDR_ANY);
+
+    if (bind(server_socket, reinterpret_cast<sockaddr *>(&server_address),
+             sizeof(server_address)) < 0 ||
+        listen(server_socket, 1) < 0) {
+        ESP_LOGE(TAG, "Unable to listen on encoder TCP port %u: %s",
+                 static_cast<unsigned>(ENCODER_DATA_PORT), std::strerror(errno));
+        close(server_socket);
+        vTaskDelete(nullptr);
+        return;
+    }
+
+    ESP_LOGI(TAG, "Encoder telemetry server listening on TCP port %u",
+             static_cast<unsigned>(ENCODER_DATA_PORT));
+
+    while (true) {
+        sockaddr_in client_address{};
+        socklen_t address_length = sizeof(client_address);
+        const int client_socket = accept(server_socket,
+                                          reinterpret_cast<sockaddr *>(&client_address),
+                                          &address_length);
+        if (client_socket < 0) {
+            ESP_LOGW(TAG, "Encoder TCP accept failed: %s", std::strerror(errno));
+            vTaskDelay(pdMS_TO_TICKS(100));
+            continue;
+        }
+
+        ESP_LOGI(TAG, "Encoder telemetry client connected from %s",
+                 inet_ntoa(client_address.sin_addr));
+        encoder_client_task(client_socket);
+        ESP_LOGI(TAG, "Encoder telemetry client disconnected");
+    }
+}
 }
 
 extern "C" esp_err_t motor_control_start(void)
@@ -270,6 +371,9 @@ extern "C" esp_err_t motor_control_start(void)
         return ESP_ERR_NO_MEM;
     }
     if (xTaskCreate(server_task, "motor_server", 6144, nullptr, 5, nullptr) != pdPASS) {
+        return ESP_ERR_NO_MEM;
+    }
+    if (xTaskCreate(encoder_server_task, "encoder_server", 6144, nullptr, 5, nullptr) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
 
