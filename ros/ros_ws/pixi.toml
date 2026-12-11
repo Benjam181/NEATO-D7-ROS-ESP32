@@ -1,0 +1,15 @@
+[workspace]
+authors = ["Benjamin181 <castin.benjamin@gmail.com>"]
+channels = ["https://prefix.dev/robostack-humble", "https://prefix.dev/conda-forge"]
+name = "ros_ws"
+platforms = ["osx-arm64"]
+version = "0.1.0"
+
+[tasks]
+
+[dependencies]
+ros-humble-ros-base = ">=0.10.0,<0.11"
+ros-humble-rviz2 = ">=11.2.26,<12"
+ros-humble-slam-toolbox = ">=2.6.10,<3"
+ros-humble-rplidar-ros = ">=2.1.4,<3"
+colcon-common-extensions = ">=0.3.0,<0.4"

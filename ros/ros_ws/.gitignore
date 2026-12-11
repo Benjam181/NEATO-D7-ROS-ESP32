@@ -1,0 +1,22 @@
+# ROS 2 / colcon build products
+build/
+install/
+log/
+
+# Pixi environments (keep the workspace configuration)
+.pixi/*
+!.pixi/config.toml
+
+# Python generated files
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Editor and operating-system files
+.vscode/
+.idea/
+.DS_Store

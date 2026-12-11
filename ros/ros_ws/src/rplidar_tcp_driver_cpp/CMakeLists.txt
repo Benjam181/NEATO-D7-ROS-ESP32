@@ -1,0 +1,34 @@
+cmake_minimum_required(VERSION 3.10)
+project(rplidar_tcp_driver_cpp)
+
+if(NOT CMAKE_CXX_STANDARD)
+  set(CMAKE_CXX_STANDARD 17)
+endif()
+
+set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
+
+find_package(ament_cmake REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(sensor_msgs REQUIRED)
+
+link_directories($ENV{CONDA_PREFIX}/lib)
+
+add_executable(tcpLidarNode src/tcpLidarNode.cpp)
+ament_target_dependencies(tcpLidarNode rclcpp sensor_msgs)
+
+# Force le chargement de libpython pour résoudre les symboles Python
+# requis au runtime par les bibliothèques de typesupport chargées
+# dynamiquement par rclcpp (contournement d'un souci de résolution
+# de symboles en "flat namespace" sur macOS)
+target_link_libraries(tcpLidarNode "$ENV{CONDA_PREFIX}/lib/libpython3.12.dylib")
+
+install(TARGETS
+  tcpLidarNode
+  DESTINATION lib/${PROJECT_NAME})
+
+if(BUILD_TESTING)
+  find_package(ament_lint_auto REQUIRED)
+  ament_lint_auto_find_test_dependencies()
+endif()
+
+ament_package()
