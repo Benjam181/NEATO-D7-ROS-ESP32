@@ -164,17 +164,39 @@ la TF `odom -> base_link`. Il faut d'abord mesurer les dimensions des roues et
 calibrer le nombre d'impulsions par tour ; aucune valeur n'est supposée par défaut.
 
 Les compteurs du firmware sont non signés et ne donnent pas le sens de rotation.
-Le nœud déduit donc le sens depuis `/cmd_vel`, selon les commandes actuelles de
+Le nœud le déduit donc depuis `/cmd_vel`, selon le comportement actuel de
 `movementNode` (rotation sur place prioritaire, sinon déplacement rectiligne).
-L'odométrie ne sera pas correcte si les roues sont commandées autrement ou si la
-calibration des encodeurs est inexacte.
+L'odométrie est approximative et dépend de la calibration ainsi que de l'usage de
+`/cmd_vel` pour commander le robot.
 
-Dans des terminaux séparés, lance les nœuds ainsi :
+## Lancer le SLAM et visualiser la carte
+
+Ouvre un terminal par commande ci-dessous. Dans chaque terminal, active
+l'environnement et source le workspace :
+
+```bash
+cd ros_ws
+pixi shell
+source install/setup.zsh
+```
+
+### 1. Démarrer le LiDAR
+
+```bash
+ros2 run rplidar_tcp_driver_cpp tcpLidarNode --ros-args \
+  -p host:=<IP_ESP32> -p port:=8888
+```
+
+### 2. Démarrer la télémétrie et l'odométrie
+
+Dans un autre terminal :
 
 ```bash
 ros2 run rplidar_tcp_driver_cpp encoderTelemetryNode --ros-args \
   -p host:=<IP_ESP32> -p port:=8890
 ```
+
+Dans un troisième terminal, remplace les paramètres par les mesures calibrées :
 
 ```bash
 ros2 run rplidar_tcp_driver_cpp wheelOdomNode --ros-args \
@@ -184,37 +206,74 @@ ros2 run rplidar_tcp_driver_cpp wheelOdomNode --ros-args \
 ```
 
 `left_encoder_polarity` et `right_encoder_polarity` (défaut `1`) peuvent être
-réglés à `-1` si le sens observé d'une roue est inversé. Le nœud publie aussi
-`odom -> base_link`; ne lance pas un autre broadcaster pour cette même TF.
+réglés à `-1` si le sens observé d'une roue est inversé.
 
-## Vérifier que `/scan` fonctionne
+### 3. Publier la position du LiDAR en TF
 
-Dans un **second terminal** (refaire `pixi shell` + `source install/setup.zsh`) :
+Mesure la position et l'orientation du LiDAR par rapport au centre du robot,
+puis remplace les paramètres ci-dessous. Les distances sont en mètres et les
+angles en radians :
 
 ```bash
-ros2 topic list                # /scan doit apparaître
-ros2 topic echo /scan          # voir les messages LaserScan défiler
-ros2 topic hz /scan            # vérifier la fréquence (~10 Hz attendu pour le C1)
-ros2 topic info /scan --verbose  # confirmer qu'il n'y a qu'un seul publisher
+ros2 run tf2_ros static_transform_publisher \
+  --x <x> --y <y> --z <z> \
+  --roll 0 --pitch 0 --yaw <yaw> \
+  --frame-id base_link --child-frame-id laser_frame
 ```
 
-## Visualiser dans RViz
+Cette commande publie `base_link -> laser_frame`. `wheelOdomNode` publie déjà
+`odom -> base_link` ; ne lance pas un second broadcaster pour cette TF.
+
+### 4. Vérifier les topics et les TF
+
+```bash
+ros2 topic hz /scan
+ros2 topic echo --once /odom
+ros2 run tf2_ros tf2_echo odom base_link
+ros2 run tf2_ros tf2_echo base_link laser_frame
+```
+
+### 5. Lancer SLAM Toolbox
+
+Dans un autre terminal :
+
+```bash
+ros2 launch slam_toolbox online_async_launch.py use_sim_time:=false
+```
+
+Fais ensuite déplacer lentement le robot pour construire une carte. Pour le
+commander depuis ROS, démarre `movementNode` dans un autre terminal :
+
+```bash
+ros2 run rplidar_tcp_driver_cpp movementNode --ros-args -p host:=<IP_ESP32>
+```
+
+Exemple de commande manuelle via ROS :
+
+```bash
+ros2 topic pub --once /motor_command std_msgs/msg/String "{data: 'MOVE 50 FORWARD'}"
+ros2 topic pub --once /motor_command std_msgs/msg/String "{data: 'STOP'}"
+```
+
+`MOVE` continue jusqu'à `STOP`. `/cmd_vel` est aussi accepté ; son délai d'arrêt
+par défaut est de 0,5 seconde sans nouveau message.
+
+### 6. Afficher la carte dans RViz
+
+Dans un autre terminal :
 
 ```bash
 ros2 run rviz2 rviz2
 ```
-Dans l'interface :
-1. **Global Options → Fixed Frame** → `laser_frame`
-2. **Add → By topic** → sélectionner `/scan` (LaserScan)
 
-## Lancer le SLAM (slam_toolbox)
+Dans RViz :
 
-Une fois `/scan` confirmé actif :
-```bash
-ros2 launch slam_toolbox online_async_launch.py
-```
-(Ajuster les paramètres YAML de `slam_toolbox` selon les besoins — fichier de
-config à créer séparément si les valeurs par défaut ne conviennent pas.)
+1. **Global Options → Fixed Frame** : choisir `map`.
+2. **Add → By topic** : ajouter `/map` (**Map**).
+3. Ajouter `/scan` (**LaserScan**) pour visualiser le LiDAR.
+
+SLAM Toolbox publie `map -> odom` au fur et à mesure qu'il traite les scans.
+Pour vérifier la carte, tu peux aussi exécuter `ros2 topic echo --once /map`.
 
 ## Troubleshooting courant
 
