@@ -10,6 +10,8 @@ set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(std_msgs REQUIRED)
 
 link_directories($ENV{CONDA_PREFIX}/lib)
 
@@ -22,8 +24,18 @@ ament_target_dependencies(tcpLidarNode rclcpp sensor_msgs)
 # de symboles en "flat namespace" sur macOS)
 target_link_libraries(tcpLidarNode "$ENV{CONDA_PREFIX}/lib/libpython3.12.dylib")
 
+add_executable(movementNode src/movementNode.cpp)
+ament_target_dependencies(movementNode rclcpp geometry_msgs std_msgs)
+target_link_libraries(movementNode "$ENV{CONDA_PREFIX}/lib/libpython3.12.dylib")
+
+add_executable(encoderTelemetryNode src/encoderTelemetryNode.cpp)
+ament_target_dependencies(encoderTelemetryNode rclcpp sensor_msgs)
+target_link_libraries(encoderTelemetryNode "$ENV{CONDA_PREFIX}/lib/libpython3.12.dylib")
+
 install(TARGETS
   tcpLidarNode
+  movementNode
+  encoderTelemetryNode
   DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)
