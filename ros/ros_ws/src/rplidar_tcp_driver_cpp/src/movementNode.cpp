@@ -41,11 +41,10 @@ public:
 
     stop_timer_ = create_wall_timer(
       100ms, [this]() {
-        if (cmd_vel_timeout_ <= 0.0) return;
+        if (cmd_vel_timeout_ <= 0.0 || !has_twist_) return;
 
         const auto elapsed = now() - last_twist_;
-        if (last_twist_.nanoseconds() != 0 &&
-            elapsed.seconds() >= cmd_vel_timeout_ && !stopped_) {
+        if (elapsed.seconds() >= cmd_vel_timeout_ && !stopped_) {
           send_command("STOP");
           stopped_ = true;
         }
@@ -128,6 +127,7 @@ private:
   void handle_twist(const geometry_msgs::msg::Twist & twist)
   {
     last_twist_ = now();
+    has_twist_ = true;
     stopped_ = false;
 
     const double linear_deadband = 0.05;
@@ -156,7 +156,8 @@ private:
   double cmd_vel_timeout_;
   int sockfd_ = -1;
   bool stopped_ = false;
-  rclcpp::Time last_twist_{0, 0, RCL_SYSTEM_TIME};
+  bool has_twist_ = false;
+  rclcpp::Time last_twist_{0, 0, RCL_ROS_TIME};
 
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr command_subscription_;
   rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr twist_subscription_;

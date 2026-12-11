@@ -156,6 +156,37 @@ Paramètres disponibles :
 - `port` : port TCP du pont (8888 par défaut)
 - `frame_id` : nom du repère TF publié (défaut `laser_frame`)
 
+## Odométrie des roues
+
+`encoderTelemetryNode` se connecte au port TCP `8890` et publie les compteurs
+cumulés sur `/joint_states`. `wheelOdomNode` consomme ce topic, publie `/odom` et
+la TF `odom -> base_link`. Il faut d'abord mesurer les dimensions des roues et
+calibrer le nombre d'impulsions par tour ; aucune valeur n'est supposée par défaut.
+
+Les compteurs du firmware sont non signés et ne donnent pas le sens de rotation.
+Le nœud déduit donc le sens depuis `/cmd_vel`, selon les commandes actuelles de
+`movementNode` (rotation sur place prioritaire, sinon déplacement rectiligne).
+L'odométrie ne sera pas correcte si les roues sont commandées autrement ou si la
+calibration des encodeurs est inexacte.
+
+Dans des terminaux séparés, lance les nœuds ainsi :
+
+```bash
+ros2 run rplidar_tcp_driver_cpp encoderTelemetryNode --ros-args \
+  -p host:=<IP_ESP32> -p port:=8890
+```
+
+```bash
+ros2 run rplidar_tcp_driver_cpp wheelOdomNode --ros-args \
+  -p wheel_radius:=<rayon_en_metres> \
+  -p wheel_separation:=<entraxe_en_metres> \
+  -p pulses_per_revolution:=<impulsions_par_tour>
+```
+
+`left_encoder_polarity` et `right_encoder_polarity` (défaut `1`) peuvent être
+réglés à `-1` si le sens observé d'une roue est inversé. Le nœud publie aussi
+`odom -> base_link`; ne lance pas un autre broadcaster pour cette même TF.
+
 ## Vérifier que `/scan` fonctionne
 
 Dans un **second terminal** (refaire `pixi shell` + `source install/setup.zsh`) :

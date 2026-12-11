@@ -1,3 +1,4 @@
 ESP32/main/Kconfig.projbuild
 .DS_Store
 .vscode/
+build/
