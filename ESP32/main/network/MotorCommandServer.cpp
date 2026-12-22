@@ -1,9 +1,9 @@
 #include "MotorCommandServer.h"
 
 #include <cerrno>
-#include <cstdio>
 #include <cstring>
 
+#include "MotorCommandParser.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -76,61 +76,42 @@ void MotorCommandServer::handle_client(int client_socket)
 
 bool MotorCommandServer::handle_command(int client_socket, const char *line)
 {
-    if (std::strcmp(line, "STOP") == 0) {
+    const MotorCommandParseResult result = parse_motor_command(line);
+    if (!result) {
+        if (result.error == MotorCommandParseError::SpeedOutOfRange) {
+            ESP_LOGE(TAG,
+                     "Requested speed %lld is outside the allowed range 0-255",
+                     static_cast<long long>(result.requested_value));
+        } else if (result.error == MotorCommandParseError::RotationOutOfRange) {
+            ESP_LOGE(TAG,
+                     "Requested rotation %lld degrees is outside the allowed range -360..360",
+                     static_cast<long long>(result.requested_value));
+        }
+
+        constexpr char response[] =
+            "ERR Use MOVE <0-255> <FORWARD|REVERSE>, ROTATE <-360..360>, or STOP\n";
+        send_all(client_socket, response, sizeof(response) - 1);
+        return false;
+    }
+
+    switch (result.command.type) {
+    case MotorCommandType::Stop: {
         drive_controller_.stop();
         constexpr char response[] = "OK STOP\n";
         return send_all(client_socket, response, sizeof(response) - 1);
     }
-
-    int speed = 0;
-    char direction[12]{};
-    int consumed = 0;
-    if (std::sscanf(line, "MOVE %d %11s %n", &speed, direction, &consumed) == 2 &&
-        consumed > 0) {
-        if (speed < 0 || speed > 255) {
-            ESP_LOGE(TAG, "Requested speed %d is outside the allowed range 0-255",
-                     speed);
-        } else {
-            const char *trailing = line + consumed;
-            while (*trailing == ' ' || *trailing == '\t' || *trailing == '\r') {
-                ++trailing;
-            }
-            if (*trailing == '\0' &&
-                (std::strcmp(direction, "FORWARD") == 0 ||
-                 std::strcmp(direction, "REVERSE") == 0)) {
-                drive_controller_.move_straight(
-                    static_cast<uint8_t>(speed),
-                    std::strcmp(direction, "FORWARD") == 0);
-                constexpr char response[] = "OK MOVE\n";
-                return send_all(client_socket, response, sizeof(response) - 1);
-            }
-        }
+    case MotorCommandType::Move: {
+        drive_controller_.move_straight(result.command.speed,
+                                        result.command.forward);
+        constexpr char response[] = "OK MOVE\n";
+        return send_all(client_socket, response, sizeof(response) - 1);
     }
-
-    int degrees = 0;
-    consumed = 0;
-    if (std::sscanf(line, "ROTATE %d %n", &degrees, &consumed) == 1 &&
-        consumed > 0) {
-        if (degrees < -360 || degrees > 360) {
-            ESP_LOGE(TAG,
-                     "Requested rotation %d degrees is outside the allowed range -360..360",
-                     degrees);
-        } else {
-            const char *trailing = line + consumed;
-            while (*trailing == ' ' || *trailing == '\t' || *trailing == '\r') {
-                ++trailing;
-            }
-            if (*trailing == '\0') {
-                drive_controller_.rotate(static_cast<int16_t>(degrees));
-                constexpr char response[] = "OK ROTATE\n";
-                return send_all(client_socket, response, sizeof(response) - 1);
-            }
-        }
+    case MotorCommandType::Rotate: {
+        drive_controller_.rotate(result.command.degrees);
+        constexpr char response[] = "OK ROTATE\n";
+        return send_all(client_socket, response, sizeof(response) - 1);
     }
-
-    constexpr char response[] =
-        "ERR Use MOVE <0-255> <FORWARD|REVERSE>, ROTATE <-360..360>, or STOP\n";
-    send_all(client_socket, response, sizeof(response) - 1);
+    }
     return false;
 }
 

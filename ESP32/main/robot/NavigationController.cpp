@@ -11,8 +11,6 @@ namespace robot {
 namespace {
 constexpr char TAG[] = "navigation";
 constexpr uint8_t RESCUE_SPEED = 100;
-constexpr uint32_t BACKUP_DURATION_MS = 300;
-constexpr uint32_t ROTATION_TIMEOUT_MS = 5000;
 constexpr int16_t MIN_TURN_ANGLE_DEGREES = 45;
 constexpr int16_t MAX_TURN_ANGLE_DEGREES = 135;
 
@@ -29,10 +27,7 @@ NavigationController::NavigationController(motor::Movements &movements)
       front_left_pin_(GPIO_NUM_NC),
       front_right_pin_(GPIO_NUM_NC),
       remote_client_connected_(false),
-      last_remote_client_connected_(false),
-      rescue_enabled_(false),
-      state_(State::Idle),
-      state_started_at_us_(0)
+      rescue_enabled_(false)
 {
 }
 
@@ -84,54 +79,36 @@ void NavigationController::set_remote_client_connected(bool connected)
 
 void NavigationController::update()
 {
-    const bool remote_client_connected =
+    RescueNavigationInput input{};
+    input.remote_client_connected =
         remote_client_connected_.load(std::memory_order_relaxed);
-    if (remote_client_connected != last_remote_client_connected_) {
-        last_remote_client_connected_ = remote_client_connected;
+    input.rescue_enabled = rescue_enabled_;
+    input.obstacle_detected =
+        rescue_enabled_ && !input.remote_client_connected && has_front_obstacle();
+    input.rotation_active =
+        !input.remote_client_connected && movements_.is_rotation_active();
+    input.now_ms = static_cast<uint64_t>(esp_timer_get_time() / 1000);
+
+    const RescueNavigationStep step = rescue_logic_.update(input);
+    if (step.stop) {
         movements_.stop();
-        state_ = State::Idle;
-        state_started_at_us_ = esp_timer_get_time();
+    }
+    if (step.disable_rescue) {
+        ESP_LOGE(TAG, "Rescue navigation stopped: turn timed out");
+        rescue_enabled_ = false;
     }
 
-    if (remote_client_connected) {
-        return;
-    }
-
-    if (!rescue_enabled_) {
-        if (state_ != State::Idle) {
-            movements_.stop();
-            state_ = State::Idle;
-        }
-        return;
-    }
-
-    switch (state_) {
-    case State::Idle:
-        start_advancing();
+    switch (step.motion) {
+    case RescueMotion::None:
         break;
-    case State::Advancing:
-        if (has_front_obstacle()) {
-            movements_.move_straight(RESCUE_SPEED, false);
-            state_ = State::BackingUp;
-            state_started_at_us_ = esp_timer_get_time();
-        }
+    case RescueMotion::Advance:
+        movements_.move_straight(RESCUE_SPEED, true);
         break;
-    case State::BackingUp:
-        if (esp_timer_get_time() - state_started_at_us_ >=
-            static_cast<int64_t>(BACKUP_DURATION_MS) * 1000) {
-            start_random_rotation();
-        }
+    case RescueMotion::Reverse:
+        movements_.move_straight(RESCUE_SPEED, false);
         break;
-    case State::Rotating:
-        if (!movements_.is_rotation_active()) {
-            start_advancing();
-        } else if (esp_timer_get_time() - state_started_at_us_ >=
-                   static_cast<int64_t>(ROTATION_TIMEOUT_MS) * 1000) {
-            ESP_LOGE(TAG, "Rescue navigation stopped: turn timed out");
-            movements_.stop();
-            rescue_enabled_ = false;
-            state_ = State::Idle;
-        }
+    case RescueMotion::BeginRotation:
+        movements_.rotate(random_turn_angle());
         break;
     }
 }
@@ -151,14 +128,7 @@ bool NavigationController::is_limit_active(gpio_num_t pin) const
 #endif
 }
 
-void NavigationController::start_advancing()
-{
-    movements_.move_straight(RESCUE_SPEED, true);
-    state_ = State::Advancing;
-    state_started_at_us_ = esp_timer_get_time();
-}
-
-void NavigationController::start_random_rotation()
+int16_t NavigationController::random_turn_angle() const
 {
     const uint32_t angle_range =
         static_cast<uint32_t>(MAX_TURN_ANGLE_DEGREES - MIN_TURN_ANGLE_DEGREES + 1);
@@ -167,9 +137,7 @@ void NavigationController::start_random_rotation()
     if ((esp_random() & 1U) != 0) {
         angle = -angle;
     }
-    movements_.rotate(angle);
-    state_ = State::Rotating;
-    state_started_at_us_ = esp_timer_get_time();
+    return angle;
 }
 
 }

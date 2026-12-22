@@ -58,7 +58,8 @@ Replace `/dev/tty.usbmodemXXXX` with the board's serial port.
 | `8891` | Battery telemetry | JSON line every 5 seconds |
 | `8892` | Error log stream | Text lines for `ESP_LOGE` messages |
 
-Connect to port `8892` to receive recent and future `ESP_LOGE` and `ESP_LOGW` messages. The server keeps a bounded queue while no client is connected; messages may be
+Connect to port `8892` to receive recent and future `ESP_LOGE` messages. The
+server keeps a bounded queue while no client is connected; messages may be
 dropped if that queue fills. Logs continue to be printed to the serial console.
 For example, use `nc <ESP32_IP> 8892` to watch the error stream.
 
@@ -94,13 +95,28 @@ the normal project configuration.
 
 ## Firmware structure
 
-- `main/network/` contains the shared `TcpServer` base class and four protocol
+- `main/network/` contains the shared `TcpServer` base class and TCP protocol
   servers.
 - `main/robot/` contains drive, navigation, and battery functionality.
 - `main/` contains the ESP-IDF entry point and service startup.
 
 The LiDAR and battery tools under `tools/` are standalone diagnostics and are not
 part of the main firmware component.
+
+## Host unit tests
+
+The host test suite runs pure firmware logic without an ESP32 or ESP-IDF
+installation. GitHub Actions runs this suite on each push and pull request.
+
+```bash
+cmake -S tests/host -B build/host-tests
+cmake --build build/host-tests
+ctest --test-dir build/host-tests --output-on-failure
+```
+
+It currently covers PID behavior, motor-command parsing, battery telemetry
+formatting, and rescue-navigation state transitions. GPIO, I2C, motor hardware,
+Wi-Fi, and live TCP behavior require ESP-IDF integration tests and hardware.
 
 ## Diagnostics
 

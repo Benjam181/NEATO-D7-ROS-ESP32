@@ -1,9 +1,8 @@
 #include "BatteryService.h"
 
-#include <cstdio>
-
 #include "driver/gpio.h"
 #include "esp_log.h"
+#include "BatteryTelemetryFormatter.h"
 
 namespace robot {
 
@@ -11,17 +10,6 @@ namespace {
 constexpr char TAG[] = "battery_service";
 constexpr uint8_t BATTERY_I2C_ADDRESS = 0x0B;
 constexpr uint32_t BATTERY_I2C_SPEED_HZ = 10000;
-
-struct BatteryReading {
-    bool temperature_valid;
-    uint16_t temperature_deci_kelvin;
-    bool voltage_valid;
-    uint16_t voltage_mv;
-    bool charge_valid;
-    uint16_t charge_percent;
-    bool cell_valid[4];
-    uint16_t cell_mv[4];
-};
 
 bool read_word(i2c_master_dev_handle_t device, uint8_t command, uint16_t &value)
 {
@@ -39,14 +27,6 @@ bool read_word(i2c_master_dev_handle_t device, uint8_t command, uint16_t &value)
     return true;
 }
 
-void format_value(char *buffer, size_t buffer_size, bool valid, uint16_t value)
-{
-    if (!valid) {
-        std::snprintf(buffer, buffer_size, "null");
-        return;
-    }
-    std::snprintf(buffer, buffer_size, "%u", static_cast<unsigned>(value));
-}
 }
 
 esp_err_t BatteryService::init()
@@ -93,29 +73,7 @@ bool BatteryService::format_telemetry(char *buffer, size_t buffer_size) const
         reading.cell_valid[i] = read_word(device_, cell_commands[i], reading.cell_mv[i]);
     }
 
-    char temperature[16];
-    if (reading.temperature_valid) {
-        const double temperature_c = reading.temperature_deci_kelvin / 10.0 - 273.15;
-        std::snprintf(temperature, sizeof(temperature), "%.1f", temperature_c);
-    } else {
-        std::snprintf(temperature, sizeof(temperature), "null");
-    }
-
-    char voltage[8];
-    char charge[8];
-    char cells[4][8];
-    format_value(voltage, sizeof(voltage), reading.voltage_valid, reading.voltage_mv);
-    format_value(charge, sizeof(charge), reading.charge_valid, reading.charge_percent);
-    for (size_t i = 0; i < 4; ++i) {
-        format_value(cells[i], sizeof(cells[i]), reading.cell_valid[i], reading.cell_mv[i]);
-    }
-
-    const int length = std::snprintf(
-        buffer, buffer_size,
-        "{\"temperature_c\":%s,\"voltage_mv\":%s,\"charge_percent\":%s,"
-        "\"cell1_mv\":%s,\"cell2_mv\":%s,\"cell3_mv\":%s,\"cell4_mv\":%s}\n",
-        temperature, voltage, charge, cells[0], cells[1], cells[2], cells[3]);
-    if (length <= 0 || static_cast<size_t>(length) >= buffer_size) {
+    if (!format_battery_telemetry(reading, buffer, buffer_size)) {
         ESP_LOGE(TAG, "Unable to format battery telemetry");
         return false;
     }
