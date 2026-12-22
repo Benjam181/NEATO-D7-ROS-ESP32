@@ -36,8 +36,11 @@ struct BatteryReading {
 bool read_word(uint8_t command, uint16_t &value)
 {
     uint8_t response[2];
-    if (i2c_master_transmit_receive(battery_device, &command, sizeof(command),
-                                    response, sizeof(response), 100) != ESP_OK) {
+    const esp_err_t err = i2c_master_transmit_receive(
+        battery_device, &command, sizeof(command), response, sizeof(response), 100);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "SMBus command 0x%02X failed: %s",
+                 command, esp_err_to_name(err));
         return false;
     }
 
@@ -216,6 +219,21 @@ extern "C" esp_err_t battery_telemetry_start(void)
         i2c_del_master_bus(battery_bus);
         battery_bus = nullptr;
         return err;
+    }
+
+    bool address_found = false;
+    for (uint8_t address = 0x08; address < 0x78; ++address) {
+        err = i2c_master_probe(battery_bus, address, 50);
+        if (err == ESP_OK) {
+            ESP_LOGI(TAG, "I2C device found at address 0x%02X", address);
+            address_found = true;
+        } else if (err != ESP_ERR_NOT_FOUND) {
+            ESP_LOGW(TAG, "I2C probe failed at address 0x%02X: %s",
+                     address, esp_err_to_name(err));
+        }
+    }
+    if (!address_found) {
+        ESP_LOGE(TAG, "No I2C devices responded during address scan");
     }
 
     if (xTaskCreate(battery_server_task, "battery_server", 6144,
