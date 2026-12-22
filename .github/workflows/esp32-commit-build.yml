@@ -10,19 +10,19 @@ permissions:
 
 jobs:
   firmware-build:
-  name: Firmware build
-  runs-on: ubuntu-latest
-  steps:
-    - name: Check out repository
-      uses: actions/checkout@v4
+    name: Firmware build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
 
-    - name: Build ESP32-S3 firmware
-      uses: espressif/esp-idf-ci-action@v1
-      with:
-        esp_idf_version: v6.1
-        target: esp32s3
-        path: ESP32
-        command: idf.py set-target esp32s3 build
+      - name: Build ESP32-S3 firmware
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v6.1
+          target: esp32s3
+          path: ESP32
+          command: idf.py set-target esp32s3 build
 
   host-tests:
     name: Host unit tests
