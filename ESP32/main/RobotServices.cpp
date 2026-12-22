@@ -3,6 +3,7 @@
 #include "esp_log.h"
 #include "network/BatteryTelemetryServer.h"
 #include "network/EncoderTelemetryServer.h"
+#include "network/ErrorLogServer.h"
 #include "network/LidarTcpServer.h"
 #include "network/MotorCommandServer.h"
 #include "robot/BatteryService.h"
@@ -17,6 +18,7 @@ network::LidarTcpServer lidar_server;
 network::MotorCommandServer motor_server(drive_controller);
 network::EncoderTelemetryServer encoder_server(drive_controller);
 network::BatteryTelemetryServer battery_server(battery_service);
+network::ErrorLogServer error_log_server;
 
 void record_start_result(const char *service, esp_err_t err, esp_err_t &first_error)
 {
@@ -30,9 +32,16 @@ void record_start_result(const char *service, esp_err_t err, esp_err_t &first_er
 }
 }
 
+extern "C" esp_err_t robot_error_logging_initialize(void)
+{
+    return error_log_server.initialize();
+}
+
 extern "C" esp_err_t robot_services_start(void)
 {
     esp_err_t first_error = ESP_OK;
+    record_start_result("error log server", error_log_server.start(), first_error);
+
     const esp_err_t drive_error = drive_controller.start();
     record_start_result("drive controller", drive_error, first_error);
 

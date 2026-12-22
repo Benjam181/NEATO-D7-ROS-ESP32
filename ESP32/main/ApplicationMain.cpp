@@ -109,7 +109,13 @@ void setup_lidar_uart()
 
 extern "C" void app_main(void)
 {
-    esp_err_t err = nvs_flash_init();
+    esp_err_t err = robot_error_logging_initialize();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Unable to initialize error log buffering: %s",
+                 esp_err_to_name(err));
+    }
+
+    err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES ||
         err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         ESP_ERROR_CHECK(nvs_flash_erase());
@@ -120,10 +126,10 @@ extern "C" void app_main(void)
     setup_wifi();
     setup_lidar_uart();
 
-    result = robot_services_start();
-    if (result != ESP_OK) {
+    err = robot_services_start();
+    if (err != ESP_OK) {
         ESP_LOGE(TAG, "One or more robot services failed to start: %s",
-                 esp_err_to_name(result));
+                 esp_err_to_name(err));
     }
 
     while (true) {

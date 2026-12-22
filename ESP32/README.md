@@ -56,6 +56,11 @@ Replace `/dev/tty.usbmodemXXXX` with the board's serial port.
 | `8889` | Motor commands | Newline-terminated text commands |
 | `8890` | Encoder telemetry | JSON line every 100 ms |
 | `8891` | Battery telemetry | JSON line every 5 seconds |
+| `8892` | Error log stream | Text lines for `ESP_LOGE` messages |
+
+Connect to port `8892` to receive recent and future `ESP_LOGE` and `ESP_LOGW` messages. The server keeps a bounded queue while no client is connected; messages may be
+dropped if that queue fills. Logs continue to be printed to the serial console.
+For example, use `nc <ESP32_IP> 8892` to watch the error stream.
 
 Motor commands on port `8889`:
 
