@@ -2,6 +2,8 @@
 
 #include <cmath>
 
+namespace motor {
+
 Movements::Movements(Wheel &left_wheel, Wheel &right_wheel)
     : left_wheel_(left_wheel),
       right_wheel_(right_wheel),
@@ -69,4 +71,11 @@ void Movements::stop()
     target_rotation_pulses_.store(0, std::memory_order_relaxed);
     left_wheel_.stop();
     right_wheel_.stop();
+}
+
+bool Movements::is_rotation_active() const
+{
+    return rotation_active_.load(std::memory_order_relaxed);
+}
+
 }

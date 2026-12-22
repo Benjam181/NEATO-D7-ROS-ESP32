@@ -2,6 +2,8 @@
 
 #include <cstdint>
 
+namespace motor {
+
 class PID {
 public:
     PID(float kp, float ki, float kd, float dt, float u_min, float u_max);
@@ -21,3 +23,5 @@ private:
     float previous_error_;
     float anti_windup_;
 };
+
+}

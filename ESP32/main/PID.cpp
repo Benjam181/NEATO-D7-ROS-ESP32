@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+namespace motor {
+
 PID::PID(float kp, float ki, float kd, float dt, float u_min, float u_max)
     : kp_(kp),
       ki_(ki),
@@ -41,4 +43,6 @@ void PID::reset()
 {
     integral_ = 0.0f;
     previous_error_ = 0.0f;
+}
+
 }

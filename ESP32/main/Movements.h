@@ -5,6 +5,8 @@
 
 #include "Wheel.h"
 
+namespace motor {
+
 class Movements {
 public:
     Movements(Wheel &left_wheel, Wheel &right_wheel);
@@ -13,6 +15,7 @@ public:
     void rotate(int16_t target_angle);
     void update_control_loop();
     void stop();
+    bool is_rotation_active() const;
 
 private:
     static constexpr uint8_t ROTATION_SPEED = 100;
@@ -25,3 +28,5 @@ private:
     std::atomic<uint32_t> right_start_pulses_;
     std::atomic<uint32_t> target_rotation_pulses_;
 };
+
+}

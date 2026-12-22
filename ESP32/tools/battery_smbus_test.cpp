@@ -30,7 +30,7 @@ void print_word(const char *name, uint8_t command, const char *unit)
     if (read_word(command, value)) {
         std::printf("%s: %u %s\n", name, static_cast<unsigned>(value), unit);
     } else {
-        std::printf("%s: pas de réponse\n", name);
+        std::printf("%s: no response\n", name);
     }
 }
 }
@@ -56,23 +56,23 @@ extern "C" void app_main(void)
         std::printf("Scan I2C...\n");
         for (int address = 0x08; address < 0x78; ++address) {
             if (i2c_master_probe(bus, address, 50) == ESP_OK) {
-                std::printf("  Périphérique à 0x%02X\n", address);
+                std::printf("  Device at 0x%02X\n", address);
             }
         }
 
         uint16_t temperature;
         if (read_word(0x08, temperature)) {
-            std::printf("Température: %.1f C\n", temperature / 10.0 - 273.15);
+            std::printf("Temperature: %.1f C\n", temperature / 10.0 - 273.15);
         } else {
-            std::printf("Température: pas de réponse\n");
+            std::printf("Temperature: no response\n");
         }
 
-        print_word("Tension", 0x09, "mV");
+        print_word("Voltage", 0x09, "mV");
         print_word("Charge", 0x0D, "%");
-        print_word("Groupe 1", 0x3F, "mV");
-        print_word("Groupe 2", 0x3E, "mV");
-        print_word("Groupe 3", 0x3D, "mV");
-        print_word("Groupe 4", 0x3C, "mV");
+        print_word("Cell 1", 0x3F, "mV");
+        print_word("Cell 2", 0x3E, "mV");
+        print_word("Cell 3", 0x3D, "mV");
+        print_word("Cell 4", 0x3C, "mV");
         std::printf("\n");
 
         vTaskDelay(pdMS_TO_TICKS(5000));

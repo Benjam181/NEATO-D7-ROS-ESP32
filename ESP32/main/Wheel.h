@@ -8,6 +8,8 @@
 #include "Encoder.h"
 #include "PID.h"
 
+namespace motor {
+
 class Wheel {
 public:
     Wheel(gpio_num_t pwm_pin_1,
@@ -40,3 +42,5 @@ private:
     std::atomic<bool> target_clockwise_;
     std::atomic<bool> target_initialized_;
 };
+
+}

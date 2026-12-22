@@ -2,6 +2,8 @@
 
 #include "esp_timer.h"
 
+namespace motor {
+
 Encoder::Encoder(gpio_num_t pin)
     : pin_(pin),
       pulse_count_(0),
@@ -69,4 +71,6 @@ uint8_t Encoder::frequency_to_motor_speed(float frequency)
 
     const float speed = (frequency / 360.0f) * 255.0f;
     return static_cast<uint8_t>(speed > 255.0f ? 255.0f : speed);
+}
+
 }

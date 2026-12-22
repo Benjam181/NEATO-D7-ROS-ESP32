@@ -4,6 +4,8 @@
 
 #include "esp_log.h"
 
+namespace motor {
+
 namespace {
 constexpr char TAG[] = "motor_wheel";
 constexpr ledc_mode_t PWM_MODE = LEDC_LOW_SPEED_MODE;
@@ -132,4 +134,6 @@ void Wheel::rotate(uint8_t speed, bool clockwise)
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Failed to update motor PWM: %s", esp_err_to_name(err));
     }
+}
+
 }
