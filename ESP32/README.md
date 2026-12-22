@@ -107,6 +107,9 @@ part of the main firmware component.
 
 The host test suite runs pure firmware logic without an ESP32 or ESP-IDF
 installation. GitHub Actions runs this suite on each push and pull request.
+The same workflow also builds the ESP32-S3 firmware with ESP-IDF 6.1.
+To block merging, make both the `Host unit tests` and `Firmware build` checks
+required in the repository's branch protection rules or ruleset.
 
 ```bash
 cmake -S tests/host -B build/host-tests
