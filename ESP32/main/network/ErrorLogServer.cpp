@@ -50,7 +50,7 @@ bool starts_with_error_level(const char *text)
             ++level;
         }
     }
-    return level[0] == 'E' && level[1] == ' ' || level[0] == 'W' && level[1] == ' ';
+    return (level[0] == 'E' && level[1] == ' ') || (level[0] == 'W' && level[1] == ' ');
 }
 
 void enqueue_error(const char *text, size_t length)

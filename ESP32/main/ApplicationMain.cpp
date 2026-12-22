@@ -14,6 +14,18 @@
 #include "RobotServices.h"
 
 namespace {
+#ifdef CONFIG_ESP_WIFI_SSID
+constexpr char WIFI_SSID[] = CONFIG_ESP_WIFI_SSID;
+#else
+constexpr char WIFI_SSID[] = "";
+#endif
+
+#ifdef CONFIG_ESP_WIFI_PASSWORD
+constexpr char WIFI_PASSWORD[] = CONFIG_ESP_WIFI_PASSWORD;
+#else
+constexpr char WIFI_PASSWORD[] = "";
+#endif
+
 constexpr char TAG[] = "robot_firmware";
 constexpr uart_port_t LIDAR_UART_PORT = UART_NUM_1;
 constexpr gpio_num_t LIDAR_UART_TX_PIN = GPIO_NUM_43;
@@ -57,7 +69,7 @@ void ip_event_handler(void *, esp_event_base_t event_base,
 
 void setup_wifi()
 {
-    if (CONFIG_ESP_WIFI_SSID[0] == '\0') {
+    if (WIFI_SSID[0] == '\0') {
         ESP_LOGE(TAG, "Wi-Fi SSID is not configured; Wi-Fi will not start");
         return;
     }
@@ -75,9 +87,9 @@ void setup_wifi()
 
     wifi_config_t wifi_config{};
     std::snprintf(reinterpret_cast<char *>(wifi_config.sta.ssid),
-                  sizeof(wifi_config.sta.ssid), "%s", CONFIG_ESP_WIFI_SSID);
+                  sizeof(wifi_config.sta.ssid), "%s", WIFI_SSID);
     std::snprintf(reinterpret_cast<char *>(wifi_config.sta.password),
-                  sizeof(wifi_config.sta.password), "%s", CONFIG_ESP_WIFI_PASSWORD);
+                  sizeof(wifi_config.sta.password), "%s", WIFI_PASSWORD);
 
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config));
