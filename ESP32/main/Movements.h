@@ -19,7 +19,7 @@ public:
 
 private:
     static constexpr uint8_t ROTATION_SPEED = 100;
-    static constexpr float PULSES_PER_DEGREE = 1.0f;
+    static constexpr float PULSES_PER_DEGREE = 2.54f;
 
     Wheel &left_wheel_;
     Wheel &right_wheel_;
