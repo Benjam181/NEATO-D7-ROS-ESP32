@@ -287,6 +287,56 @@ Pour vérifier la carte, tu peux aussi exécuter `ros2 topic echo --once /map`.
 | `CMake Error ... ament_lint_auto must be called before ament_package()` | Bloc de test mal placé dans le CMakeLists | Déplacer le bloc `if(BUILD_TESTING) ... endif()` avant `ament_package()` |
 | Erreur `cctools-port` / `opening input file: No such file or directory` au link | Espace dans le chemin du projet | Renommer le dossier sans espace (ex: `robot-aspirateur`) |
 | `(base)` visible dans le prompt en permanence | Conda "base" auto-activé, entre en conflit avec Pixi | `conda deactivate` + `conda config --set auto_activate_base false` |
+| `/map` absent | SLAM Toolbox n'est pas lancé ou ne reçoit pas `/scan` | Vérifier le nœud SLAM et le nombre d'abonnés de `/scan` (voir ci-dessous) |
+| `Failed to compute odom pose` | `base_frame` de SLAM ne correspond pas aux frames TF du robot | Régler `base_frame` sur `base_link` (voir ci-dessous) |
+| `Invalid frame ID` au lancement de `tf2_echo`, puis une transformation s'affiche | Le listener a démarré avant le premier message TF | Avertissement transitoire ; vérifier que la transformation s'affiche ensuite |
+
+### Dépanner SLAM et les transformations
+
+Exécuter ces vérifications pendant que SLAM Toolbox tourne :
+
+```bash
+ros2 node list | grep -i slam
+ros2 topic info /scan --verbose
+ros2 topic hz /scan
+ros2 run tf2_ros tf2_echo odom laser_frame
+```
+
+Le nœud SLAM doit être présent, `/scan` doit avoir au moins un abonné et publier
+des messages, et `tf2_echo` doit afficher la transformation. Si le nombre
+d'abonnés de `/scan` est nul, lancer SLAM Toolbox dans un autre terminal et y
+laisser le processus actif. Chaque terminal doit être dans l'environnement Pixi
+et avoir sourcé `install/setup.zsh`.
+
+Dans la configuration Humble par défaut, SLAM Toolbox utilise
+`base_frame: base_footprint`, alors que l'odométrie de ce projet publie
+`odom -> base_link`. Vérifier la valeur pendant que le nœud est actif :
+
+```bash
+ros2 param get /slam_toolbox base_frame
+ros2 run tf2_ros tf2_echo odom base_link
+```
+
+Si le paramètre vaut `base_footprint` et que cette frame n'existe pas, créer une
+copie locale de la configuration par défaut et modifier `base_frame` en
+`base_link` :
+
+```bash
+cp "$(ros2 pkg prefix slam_toolbox)/share/slam_toolbox/config/mapper_params_online_async.yaml" \
+  "$HOME/mapper_params_robot.yaml"
+```
+
+Puis relancer SLAM avec cette copie :
+
+```bash
+ros2 launch slam_toolbox online_async_launch.py \
+  use_sim_time:=false \
+  slam_params_file:="$HOME/mapper_params_robot.yaml"
+```
+
+Les translations de `static_transform_publisher` sont en mètres : convertir
+les mesures en millimètres avant de les saisir (par exemple, `125 mm` devient
+`0.125`).
 
 ## Pour la suite (Raspberry Pi)
 
