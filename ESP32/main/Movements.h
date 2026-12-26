@@ -23,6 +23,10 @@ private:
 
     Wheel &left_wheel_;
     Wheel &right_wheel_;
+    PID balance_pid_;
+    uint8_t straight_target_speed_;
+    bool straight_forward_;
+    bool straight_active_;
     std::atomic<bool> rotation_active_;
     std::atomic<uint32_t> left_start_pulses_;
     std::atomic<uint32_t> right_start_pulses_;

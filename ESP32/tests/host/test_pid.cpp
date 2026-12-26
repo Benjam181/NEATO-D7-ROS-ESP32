@@ -13,6 +13,16 @@ int main()
     integral.reset();
     expect(integral.compute(0, 0) == 0, "PID reset clears integral state");
 
+    motor::PID balance(0.5f, 0.0f, 0.0f, 0.01f, -10.0f, 10.0f);
+    expect(balance.compute_signed_error(8.0f) == 4.0f,
+           "signed PID preserves a positive correction");
+    expect(balance.compute_signed_error(-8.0f) == -4.0f,
+           "signed PID preserves a negative correction");
+    expect(balance.compute_signed_error(100.0f) == 10.0f,
+           "signed PID clamps the positive correction");
+    expect(balance.compute_signed_error(-100.0f) == -10.0f,
+           "signed PID clamps the negative correction");
+
     expect(proportional.low_pass_filter(100, 0, 0.5f) == 50,
            "low-pass filter blends input");
     expect(proportional.low_pass_filter(100, 40, -1.0f) == 40,
