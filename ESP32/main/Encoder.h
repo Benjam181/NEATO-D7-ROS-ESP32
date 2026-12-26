@@ -6,6 +6,8 @@
 #include "driver/gpio.h"
 #include "esp_err.h"
 
+namespace motor {
+
 class Encoder {
 public:
     explicit Encoder(gpio_num_t pin);
@@ -23,3 +25,5 @@ private:
     uint32_t last_count_;
     int64_t last_time_us_;
 };
+
+}

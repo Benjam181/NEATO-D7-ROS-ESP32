@@ -1,10 +1,19 @@
 #include "Movements.h"
 
+#include <algorithm>
 #include <cmath>
+
+namespace motor {
 
 Movements::Movements(Wheel &left_wheel, Wheel &right_wheel)
     : left_wheel_(left_wheel),
       right_wheel_(right_wheel),
+      balance_pid_(0.5f, 0.8f, 0.0f,
+                   0.01f, -40.0f,
+                   40.0f),
+      straight_target_speed_(0),
+      straight_forward_(true),
+      straight_active_(false),
       rotation_active_(false),
       left_start_pulses_(0),
       right_start_pulses_(0),
@@ -15,6 +24,10 @@ Movements::Movements(Wheel &left_wheel, Wheel &right_wheel)
 void Movements::move_straight(uint8_t target_speed, bool forward)
 {
     rotation_active_.store(false, std::memory_order_relaxed);
+    straight_target_speed_ = target_speed;
+    straight_forward_ = forward;
+    straight_active_ = true;
+    balance_pid_.reset();
     left_wheel_.set_target_speed(target_speed, !forward); //Invert the direction for the left wheel to match the wiring
     right_wheel_.set_target_speed(target_speed, forward);
 }
@@ -26,6 +39,8 @@ void Movements::rotate(int16_t target_angle)
         return;
     }
 
+    straight_active_ = false;
+    balance_pid_.reset();
     const bool clockwise = target_angle > 0;
     const float pulse_count = std::roundf(
         std::fabs(static_cast<float>(target_angle)) * PULSES_PER_DEGREE);
@@ -59,14 +74,44 @@ void Movements::update_control_loop()
         }
     }
 
+    if (straight_active_) {
+        if (straight_target_speed_ == 0) {
+            balance_pid_.reset();
+            left_wheel_.set_target_speed(0, !straight_forward_);
+            right_wheel_.set_target_speed(0, straight_forward_);
+        } else {
+            const float speed_difference =
+                static_cast<float>(left_wheel_.get_measured_speed()) -
+                static_cast<float>(right_wheel_.get_measured_speed());
+            const float correction = balance_pid_.compute_signed_error(speed_difference);
+            const auto left_target = static_cast<uint8_t>(std::clamp(
+                static_cast<float>(straight_target_speed_) - correction,
+                0.0f, 255.0f));
+            const auto right_target = static_cast<uint8_t>(std::clamp(
+                static_cast<float>(straight_target_speed_) + correction,
+                0.0f, 255.0f));
+            left_wheel_.set_target_speed(left_target, !straight_forward_);
+            right_wheel_.set_target_speed(right_target, straight_forward_);
+        }
+    }
+
     left_wheel_.update_control();
     right_wheel_.update_control();
 }
 
 void Movements::stop()
 {
+    straight_active_ = false;
+    balance_pid_.reset();
     rotation_active_.store(false, std::memory_order_relaxed);
     target_rotation_pulses_.store(0, std::memory_order_relaxed);
     left_wheel_.stop();
     right_wheel_.stop();
+}
+
+bool Movements::is_rotation_active() const
+{
+    return rotation_active_.load(std::memory_order_relaxed);
+}
+
 }
