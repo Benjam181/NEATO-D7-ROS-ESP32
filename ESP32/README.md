@@ -100,8 +100,8 @@ the normal project configuration.
 - `main/robot/` contains drive, navigation, and battery functionality.
 - `main/` contains the ESP-IDF entry point and service startup.
 
-The LiDAR and battery tools under `tools/` are standalone diagnostics and are not
-part of the main firmware component.
+Standalone diagnostic tools and their usage are documented in
+[tools/README.md](tools/README.md).
 
 ## Host unit tests
 
