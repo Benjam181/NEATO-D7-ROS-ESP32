@@ -14,8 +14,8 @@ constexpr uint32_t CONTROL_PERIOD_MS = 10;
 DriveController::DriveController()
     : left_encoder_(GPIO_NUM_47),
       right_encoder_(GPIO_NUM_1),
-      left_pid_(2.0f, 10.0f, 0.0f, 0.01f, 0.0f, 255.0f),
-      right_pid_(2.0f, 10.0f, 0.0f, 0.01f, 0.0f, 255.0f),
+      left_pid_(1.0f, 5.0f, 0.0f, 0.01f, 0.0f, 255.0f),
+      right_pid_(1.0f, 5.0f, 0.0f, 0.01f, 0.0f, 255.0f),
       left_wheel_(GPIO_NUM_4, GPIO_NUM_5, LEDC_CHANNEL_0, LEDC_CHANNEL_1,
                   left_encoder_, left_pid_),
       right_wheel_(GPIO_NUM_8, GPIO_NUM_18, LEDC_CHANNEL_2, LEDC_CHANNEL_3,
