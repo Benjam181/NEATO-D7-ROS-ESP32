@@ -15,6 +15,8 @@ MIN_CHART_SECONDS = 5
 MAX_CHART_SECONDS = 600
 CHART_HISTORY_SECONDS = 3600
 CHART_SAMPLES_PER_SECOND = 10
+ROTATION_SPEED = 100
+MAX_ROTATION_DEGREES = 360
 MAX_TELEMETRY_LINE = 4096
 NO_COMMAND = object()
 
@@ -63,6 +65,20 @@ def chart_window_bounds(samples, live, view_end, window_seconds):
     latest = samples[-1][0]
     end = latest if live else min(max(view_end, oldest), latest)
     return max(oldest, end - window_seconds), end
+
+
+def format_rotate_command(angle):
+    if type(angle) is not int or not -MAX_ROTATION_DEGREES <= angle <= MAX_ROTATION_DEGREES:
+        raise ValueError("L'angle doit être un entier entre -360 et 360 degrés.")
+    return f"ROTATE {angle}"
+
+
+def rotation_completed(start_pulses, current_pulses, target_pulses):
+    if start_pulses is None or target_pulses <= 0:
+        return False
+    left_progress = (current_pulses[0] - start_pulses[0]) & 0xFFFFFFFF
+    right_progress = (current_pulses[1] - start_pulses[1]) & 0xFFFFFFFF
+    return (left_progress + right_progress) // 2 >= target_pulses
 
 
 def read_command_response(connection):
@@ -157,6 +173,9 @@ class MotorPidTuner:
         self.worker = None
         self.connected = False
         self.setpoint = 0
+        self.latest_pulses = None
+        self.rotation_start_pulses = None
+        self.rotation_target_pulses = None
         self.samples = deque(
             maxlen=CHART_HISTORY_SECONDS * CHART_SAMPLES_PER_SECOND
         )
@@ -205,6 +224,21 @@ class MotorPidTuner:
             control_frame, text="STOP", command=self.stop, state=tk.DISABLED,
         )
         self.stop_button.pack(side=tk.LEFT, padx=3)
+        self.rotation_angle_var = tk.StringVar(value="90")
+        self.rotation_angle = ttk.Spinbox(
+            control_frame,
+            from_=-MAX_ROTATION_DEGREES,
+            to=MAX_ROTATION_DEGREES,
+            increment=1,
+            textvariable=self.rotation_angle_var,
+            width=7,
+        )
+        self.rotation_angle.pack(side=tk.LEFT, padx=(12, 3))
+        self.rotate_button = ttk.Button(
+            control_frame, text="Rotate", command=self.rotate,
+            state=tk.DISABLED,
+        )
+        self.rotate_button.pack(side=tk.LEFT, padx=3)
 
         self.status_var = tk.StringVar(value="Déconnecté")
         ttk.Label(root, textvariable=self.status_var, anchor=tk.W).pack(
@@ -291,6 +325,9 @@ class MotorPidTuner:
         self.commands = queue.Queue()
         self.samples.clear()
         self.setpoint = 0
+        self.latest_pulses = None
+        self.rotation_start_pulses = None
+        self.rotation_target_pulses = None
         self.live_view = True
         self.view_end = 0.0
         self.update_chart_controls()
@@ -313,6 +350,15 @@ class MotorPidTuner:
         self.commands.put("STOP")
         self.status_var.set("Arrêt demandé…")
 
+    def rotate(self):
+        try:
+            command = format_rotate_command(int(self.rotation_angle_var.get()))
+        except ValueError as error:
+            messagebox.showerror("Angle invalide", str(error))
+            return
+        self.commands.put(command)
+        self.status_var.set(f"Rotation demandée : {command.split()[1]}°")
+
     def process_events(self):
         chart_changed = False
         while True:
@@ -327,6 +373,21 @@ class MotorPidTuner:
                 self.set_controls(True)
             elif event == "telemetry":
                 elapsed = time.monotonic() - self.started_at
+                self.latest_pulses = (
+                    value["left_pulses"],
+                    value["right_pulses"],
+                )
+                if self.rotation_target_pulses is not None:
+                    if self.rotation_start_pulses is None:
+                        self.rotation_start_pulses = self.latest_pulses
+                    elif rotation_completed(
+                        self.rotation_start_pulses,
+                        self.latest_pulses,
+                        self.rotation_target_pulses,
+                    ):
+                        self.setpoint = 0
+                        self.rotation_start_pulses = None
+                        self.rotation_target_pulses = None
                 self.samples.append((
                     elapsed,
                     self.setpoint,
@@ -344,8 +405,17 @@ class MotorPidTuner:
                 if response.startswith("OK"):
                     if command == "STOP":
                         self.setpoint = 0
-                    else:
+                        self.rotation_start_pulses = None
+                        self.rotation_target_pulses = None
+                    elif command.startswith("MOVE "):
                         self.setpoint = int(command.split()[1])
+                        self.rotation_start_pulses = None
+                        self.rotation_target_pulses = None
+                    elif command.startswith("ROTATE "):
+                        angle = int(command.split()[1])
+                        self.rotation_start_pulses = self.latest_pulses
+                        self.rotation_target_pulses = abs(angle) if angle else None
+                        self.setpoint = ROTATION_SPEED if angle else 0
                     self.status_var.set(f"{response.strip()} — consigne {self.setpoint}")
             elif event == "warning":
                 self.status_var.set(value)
@@ -454,6 +524,8 @@ class MotorPidTuner:
         self.forward_button.configure(state=state)
         self.reverse_button.configure(state=state)
         self.stop_button.configure(state=state)
+        self.rotation_angle.configure(state="normal" if enabled else "disabled")
+        self.rotate_button.configure(state=state)
         self.connect_button.configure(text="Déconnecter" if enabled else "Connecter",
                                       state=state)
         self.connect_button.configure(command=self.disconnect if enabled else self.connect)

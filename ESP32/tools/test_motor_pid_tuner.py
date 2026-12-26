@@ -1,6 +1,11 @@
 import unittest
 
-from motor_pid_tuner import chart_window_bounds, parse_telemetry_line
+from motor_pid_tuner import (
+    chart_window_bounds,
+    format_rotate_command,
+    parse_telemetry_line,
+    rotation_completed,
+)
 
 
 class ParseTelemetryLineTests(unittest.TestCase):
@@ -53,6 +58,26 @@ class ChartWindowBoundsTests(unittest.TestCase):
             chart_window_bounds(self.samples[1:], False, 0, 5),
             (10, 10),
         )
+
+
+class RotateCommandTests(unittest.TestCase):
+    def test_formats_signed_angles(self):
+        self.assertEqual(format_rotate_command(-90), "ROTATE -90")
+        self.assertEqual(format_rotate_command(0), "ROTATE 0")
+        self.assertEqual(format_rotate_command(360), "ROTATE 360")
+
+    def test_rejects_angles_outside_firmware_range(self):
+        for angle in (-361, 361):
+            with self.subTest(angle=angle), self.assertRaises(ValueError):
+                format_rotate_command(angle)
+
+    def test_detects_rotation_completion_from_average_encoder_progress(self):
+        self.assertTrue(rotation_completed((100, 200), (112, 208), 10))
+        self.assertFalse(rotation_completed((100, 200), (109, 207), 10))
+
+    def test_handles_counter_wrap_and_missing_start_sample(self):
+        self.assertTrue(rotation_completed((0xFFFFFFFE, 10), (1, 13), 3))
+        self.assertFalse(rotation_completed(None, (1, 13), 3))
 
 
 if __name__ == "__main__":

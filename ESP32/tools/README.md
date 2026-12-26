@@ -38,7 +38,10 @@ the session. Enter an exact time in seconds and click **Aller** for precise
 navigation. **En direct** returns to the newest data; **Zoom +** and **Zoom −**
 adjust the displayed interval from 5 seconds to 10 minutes. Up to one hour of
 telemetry is kept in memory for review. The current encoder pulse counters are
-shown above the chart.
+shown above the chart. Enter an angle from -360 to 360 degrees and click
+**Rotate** to issue a rotation; positive and negative angles select opposite
+directions. During rotation, the chart uses the firmware's fixed speed target
+of 100 until the encoder pulse count reaches the requested angle.
 
 The firmware reports filtered speed on a scale from 0 to 255, calculated from
 encoder pulse frequency (360 pulses/second maps to 255). This is a relative
